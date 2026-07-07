@@ -5,8 +5,12 @@ description = "Realtime AI chat backend technical assignemnt"
 readme = "README.md"
 requires-python = ">=3.12, <3.13"
 dependencies = [
+    "alembic>=1.18.5",
+    "asyncpg>=0.31.0",
     "fastapi>=0.139.0",
+    "greenlet>=3.5.3",
     "pydantic-settings>=2.14.2",
+    "sqlalchemy>=2.0.51",
     "uvicorn[standard]>=0.50.2",
 ]
 
