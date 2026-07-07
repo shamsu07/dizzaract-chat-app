@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import asyncio
-from importlib import import_module
 from logging.config import fileConfig
 
 from sqlalchemy import pool
@@ -11,19 +10,7 @@ from sqlalchemy.ext.asyncio import async_engine_from_config
 from alembic import context
 from app.core.config import settings
 from app.db.base import Base
-
-MODEL_MODULES = (
-    "app.models.user",
-    "app.models.refresh_token",
-    "app.models.conversation",
-    "app.models.message",
-)
-
-
-def load_models() -> None:
-    for module in MODEL_MODULES:
-        import_module(module)
-
+from app.models.registry import load_models
 
 load_models()
 
