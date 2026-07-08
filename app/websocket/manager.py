@@ -1,7 +1,7 @@
 import uuid
 from collections import defaultdict
 
-from fastapi import WebSocket
+from fastapi import WebSocket, status
 
 
 class ConnectionManager:
@@ -29,6 +29,18 @@ class ConnectionManager:
                 await websocket.send_json(payload)
             except RuntimeError:
                 self.disconnect(conversation_id, websocket)
+
+    async def close_all(self) -> None:
+        conversations = list(self._connections.items())
+
+        for conversation_id, sockets in conversations:
+            for websocket in list(sockets):
+                try:
+                    await websocket.close(code=status.WS_1012_SERVICE_RESTART)
+                except RuntimeError:
+                    pass
+                finally:
+                    self.disconnect(conversation_id, websocket)
 
 
 connection_manager = ConnectionManager()

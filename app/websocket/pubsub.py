@@ -8,6 +8,7 @@ from typing import cast
 
 import redis.asyncio as redis
 from redis.asyncio.client import PubSub, Redis
+from redis.exceptions import RedisError
 
 from app.core.config import settings
 from app.websocket.manager import ConnectionManager, connection_manager
@@ -97,10 +98,17 @@ class RedisBroadcaster:
             raise RuntimeError("Redis broadcaster not started")
 
         while True:
-            message = await self._pubsub.get_message(
-                ignore_subscribe_messages=True,
-                timeout=1.0,
-            )
+            try:
+                message = await self._pubsub.get_message(
+                    ignore_subscribe_messages=True,
+                    timeout=1.0,
+                )
+            except asyncio.CancelledError:
+                raise
+            except RedisError:
+                logger.exception("redis subscriber read failed instance_id=%s", self._instance_id)
+                await asyncio.sleep(1)
+                continue
 
             if not isinstance(message, dict):
                 continue

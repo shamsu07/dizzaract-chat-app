@@ -104,6 +104,9 @@ async def main() -> None:
     assert "Hello from api-1" in history_contents
     assert "Mock assistant reply: Hello from api-1" in history_contents
 
+    print("ACCESS_TOKEN:", token)
+    print("CONVERSATION_ID:", conversation_id)
+
     print("SUCCESS: api-2 received user and assistant messages through redis fanout")
     print("SUCCESS: api-2 disconnected and reconnected")
     print("SUCCESS: message history contains both messages after reconnect")

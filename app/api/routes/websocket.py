@@ -1,6 +1,9 @@
+import logging
 import uuid
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect, status
+from redis.exceptions import RedisError
+from sqlalchemy.exc import SQLAlchemyError
 
 from app.db.session import AsyncSessionLocal
 from app.services.messages import create_assistant_reply, create_user_message
@@ -10,9 +13,15 @@ from app.websocket.auth import (
     ensure_conversation_access,
 )
 from app.websocket.manager import connection_manager
-from app.websocket.protocol import error_event, message_event, parse_message_send
+from app.websocket.protocol import (
+    MessageSendPayload,
+    error_event,
+    message_event,
+    parse_message_send,
+)
 from app.websocket.pubsub import redis_broadcaster
 
+logger = logging.getLogger(__name__)
 router = APIRouter(tags=["websocket"])
 
 
@@ -37,33 +46,107 @@ async def conversation_websocket(websocket: WebSocket, conversation_id: uuid.UUI
 
     try:
         while True:
-            try:
-                payload = await websocket.receive_json()
-                message_payload = parse_message_send(payload)
-            except ValueError:
-                await websocket.send_json(
-                    error_event(code="invalid_payload", message="Invalid message payload")
-                )
+            message_payload = await _receive_message_payload(websocket)
+            if message_payload is None:
                 continue
 
-            async with AsyncSessionLocal() as session:
-                user_message = await create_user_message(
-                    session,
-                    conversation_id=conversation_id,
-                    sender_id=user.id,
-                    content=message_payload.content,
-                )
-            await redis_broadcaster.publish(conversation_id, message_event(user_message))
-
-            async with AsyncSessionLocal() as session:
-                assistant_message = await create_assistant_reply(
-                    session,
-                    conversation_id=conversation_id,
-                    user_content=message_payload.content,
-                )
-
-            await redis_broadcaster.publish(conversation_id, message_event(assistant_message))
+            await _handle_message_send(
+                websocket,
+                conversation_id=conversation_id,
+                user_id=user.id,
+                message_payload=message_payload,
+            )
     except WebSocketDisconnect:
         pass
     finally:
         connection_manager.disconnect(conversation_id, websocket)
+
+
+async def _receive_message_payload(websocket: WebSocket) -> MessageSendPayload | None:
+    try:
+        payload = await websocket.receive_json()
+        return parse_message_send(payload)
+    except ValueError:
+        await _send_socket_error(
+            websocket,
+            code="invalid_payload",
+            message="Invalid message payload",
+        )
+        return None
+
+
+async def _handle_message_send(
+    websocket: WebSocket,
+    *,
+    conversation_id: uuid.UUID,
+    user_id: uuid.UUID,
+    message_payload: MessageSendPayload,
+) -> None:
+    try:
+        async with AsyncSessionLocal() as session:
+            user_message = await create_user_message(
+                session,
+                conversation_id=conversation_id,
+                sender_id=user_id,
+                content=message_payload.content,
+            )
+    except SQLAlchemyError:
+        logger.exception("database error while saving user message")
+        await _send_socket_error(
+            websocket,
+            code="database_error",
+            message="Message could not be processed.",
+        )
+        return
+
+    try:
+        await redis_broadcaster.publish(conversation_id, message_event(user_message))
+    except (RedisError, RuntimeError):
+        logger.exception("redis error while publishing user message")
+        await _send_socket_error(
+            websocket,
+            code="broadcast_error",
+            message="Message could not be broadcast.",
+        )
+        return
+
+    try:
+        async with AsyncSessionLocal() as session:
+            assistant_message = await create_assistant_reply(
+                session,
+                conversation_id=conversation_id,
+                user_content=message_payload.content,
+            )
+    except SQLAlchemyError:
+        logger.exception("database error while saving assistant reply")
+        await _send_socket_error(
+            websocket,
+            code="database_error",
+            message="Assistant reply could not be saved.",
+        )
+        return
+    except Exception:
+        logger.exception("assistant error while generating reply")
+        await _send_socket_error(
+            websocket,
+            code="assistant_error",
+            message="Assistant reply could not be generated.",
+        )
+        return
+
+    try:
+        await redis_broadcaster.publish(conversation_id, message_event(assistant_message))
+    except (RedisError, RuntimeError):
+        logger.exception("redis error while publishing assistant message")
+        await _send_socket_error(
+            websocket,
+            code="broadcast_error",
+            message="Assistant reply could not be broadcast.",
+        )
+
+
+async def _send_socket_error(websocket: WebSocket, *, code: str, message: str) -> None:
+    try:
+        await websocket.send_json(error_event(code=code, message=message))
+    except RuntimeError:
+        pass
