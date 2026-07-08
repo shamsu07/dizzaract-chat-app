@@ -8,8 +8,8 @@ services:
       - REDIS_URL=redis://redis:6379/0
       - JWT_SECRET_KEY=some-storng-long-key-for-development
       - JWT_ALGORITHM=HS256
-      - ACCESS_TOKEN_TTL_MINUTES="15"
-      - REFRESH_TOKEN_TTL_DAYS="7"
+      - ACCESS_TOKEN_TTL_MINUTES=15
+      - REFRESH_TOKEN_TTL_DAYS=7
     ports:
         - "8000:8000"
     depends_on:
@@ -28,8 +28,8 @@ services:
       - REDIS_URL=redis://redis:6379/0
       - JWT_SECRET_KEY=some-storng-long-key-for-development
       - JWT_ALGORITHM=HS256
-      - ACCESS_TOKEN_TTL_MINUTES="15"
-      - REFRESH_TOKEN_TTL_DAYS="7"
+      - ACCESS_TOKEN_TTL_MINUTES=15
+      - REFRESH_TOKEN_TTL_DAYS=7
     ports:
         - "8001:8000"
     depends_on:
