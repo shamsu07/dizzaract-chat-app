@@ -6,10 +6,12 @@ from fastapi import FastAPI
 from app.api.routes.auth import router as auth_router
 from app.api.routes.conversations import router as conversations_router
 from app.api.routes.websocket import router as websocket_router
+from app.core.logging import configure_logging
 from app.models.registry import load_models
 from app.websocket.pubsub import redis_broadcaster
 
 load_models()
+configure_logging()
 
 
 @asynccontextmanager

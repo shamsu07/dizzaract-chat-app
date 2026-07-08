@@ -14,7 +14,7 @@ from app.websocket.manager import ConnectionManager, connection_manager
 
 CHANNEL_NAME = "chat:conversation-events"
 
-logger = logging.getLogger("uvicorn.error")
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -65,7 +65,7 @@ class RedisBroadcaster:
         self._client = redis.from_url(self._redis_url, decode_responses=True)
         self._pubsub = self._client.pubsub()
         await self._pubsub.subscribe(CHANNEL_NAME)
-        logger.info(f"Redis broadcaster started instance_id={self._instance_id}")
+        logger.info("redis broadcaster started instance_id=%s", self._instance_id)
         self._listener_task = asyncio.create_task(self._listen())
 
     async def stop(self) -> None:
@@ -86,8 +86,9 @@ class RedisBroadcaster:
             raise RuntimeError("Redis broadcaster not started")
 
         logger.info(
-            f"""publishing redis event instance_id: {self._instance_id}, 
-            conversation-id: {conversation_id}"""
+            "publishing redis event instance_id=%s conversation_id=%s",
+            self._instance_id,
+            conversation_id,
         )
         await self._client.publish(CHANNEL_NAME, encode_event(conversation_id, payload))
 
@@ -114,8 +115,9 @@ class RedisBroadcaster:
             try:
                 event = decode_event(message_data)
                 logger.info(
-                    f"""received redis event instance: {self._instance_id}, 
-                    conversation-id: {event.conversation_id}"""
+                    "received redis event instance_id=%s conversation_id=%s",
+                    self._instance_id,
+                    event.conversation_id,
                 )
             except ValueError:
                 continue
