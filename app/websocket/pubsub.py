@@ -8,7 +8,8 @@ from typing import cast
 import redis.asyncio as redis
 from redis.asyncio.client import PubSub, Redis
 
-from app.websocket.manager import ConnectionManager
+from app.core.config import settings
+from app.websocket.manager import ConnectionManager, connection_manager
 
 CHANNEL_NAME = "chat:conversation-events"
 
@@ -100,6 +101,11 @@ class RedisBroadcaster:
             message_data = message.get("data")
             if not isinstance(message_data, str | bytes):
                 continue
-
-            event = decode_event(message_data)
+            
+            try:
+                event = decode_event(message_data)
+            except ValueError:
+                continue
             await self._manager.broadcast(event.conversation_id, event.payload)
+
+redis_broadcaster = RedisBroadcaster(settings.redis_url, connection_manager)

@@ -11,6 +11,7 @@ from app.websocket.auth import (
 )
 from app.websocket.manager import connection_manager
 from app.websocket.protocol import error_event, message_event, parse_message_send
+from app.websocket.pubsub import redis_broadcaster
 
 router = APIRouter(tags=["websocket"])
 
@@ -52,7 +53,7 @@ async def conversation_websocket(websocket: WebSocket, conversation_id: uuid.UUI
                     sender_id=user.id,
                     content=message_payload.content,
                 )
-            await connection_manager.broadcast(conversation_id, message_event(user_message))
+            await redis_broadcaster.publish(conversation_id, message_event(user_message))
 
             async with AsyncSessionLocal() as session:
                 assistant_message = await create_assistant_reply(
@@ -61,7 +62,7 @@ async def conversation_websocket(websocket: WebSocket, conversation_id: uuid.UUI
                     user_content=message_payload.content,
                 )
 
-            await connection_manager.broadcast(conversation_id, message_event(assistant_message))
+            await redis_broadcaster.publish(conversation_id, message_event(assistant_message))
     except WebSocketDisconnect:
         pass
     finally:
