@@ -33,6 +33,19 @@ async def create_conversation(client: httpx.AsyncClient, token: str) -> str:
     return str(response.json()["id"])
 
 
+async def fetch_message_history(
+    client: httpx.AsyncClient,
+    token: str,
+    conversation_id: str,
+) -> list[dict[str, object]]:
+    response = await client.get(
+        f"{API_1}/conversations/{conversation_id}/messages",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    response.raise_for_status()
+    return list(response.json()["items"])
+
+
 async def receive_message_events(socket: websockets.ClientConnection) -> list[dict[str, object]]:
     events: list[dict[str, object]] = []
 
@@ -73,10 +86,27 @@ async def main() -> None:
 
         events = await receive_message_events(api_2_socket)
 
+    print("api-2 disconnected")
+
+    async with websockets.connect(api_2_socket_url) as reconnected_socket:
+        print("api-2 reconnected:", await reconnected_socket.recv())
+
     roles = [event.get("role") for event in events]
     assert roles == ["user", "assistant"]
 
+    async with httpx.AsyncClient() as client:
+        history = await fetch_message_history(client, token, conversation_id)
+
+    history_roles = [message.get("role") for message in history]
+    history_contents = [message.get("content") for message in history]
+
+    assert history_roles == ["user", "assistant"]
+    assert "Hello from api-1" in history_contents
+    assert "Mock assistant reply: Hello from api-1" in history_contents
+
     print("SUCCESS: api-2 received user and assistant messages through redis fanout")
+    print("SUCCESS: api-2 disconnected and reconnected")
+    print("SUCCESS: message history contains both messages after reconnect")
 
 
 if __name__ == "__main__":
