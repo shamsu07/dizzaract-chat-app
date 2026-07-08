@@ -11,6 +11,7 @@ from app.websocket.pubsub import redis_broadcaster
 
 load_models()
 
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     await redis_broadcaster.start()
@@ -19,11 +20,12 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     finally:
         await redis_broadcaster.stop()
 
+
 app = FastAPI(
-    title="Realtime AI Chat Backend", 
+    title="Realtime AI Chat Backend",
     version="0.1.0",
     lifespan=lifespan,
-    )
+)
 
 app.include_router(auth_router)
 app.include_router(conversations_router)

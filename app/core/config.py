@@ -4,6 +4,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     app_name: str = "Realtime AI Chat Backend"
     environment: str = "local"
+    instance_id: str = "local"
     database_url: str = "postgresql+asyncpg://app:app@localhost:5432/app"
     redis_url: str = "redis://localhost:6379/0"
     jwt_secret_key: str = "some-strong-long-key-for-development"

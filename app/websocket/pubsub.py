@@ -1,5 +1,6 @@
 import asyncio
 import json
+import logging
 import uuid
 from contextlib import suppress
 from dataclasses import dataclass
@@ -12,6 +13,8 @@ from app.core.config import settings
 from app.websocket.manager import ConnectionManager, connection_manager
 
 CHANNEL_NAME = "chat:conversation-events"
+
+logger = logging.getLogger("uvicorn.error")
 
 
 @dataclass(frozen=True)
@@ -50,9 +53,10 @@ def decode_event(raw: str | bytes) -> RedisEvent:
 
 
 class RedisBroadcaster:
-    def __init__(self, redis_url: str, manager: ConnectionManager) -> None:
+    def __init__(self, redis_url: str, manager: ConnectionManager, instance_id: str) -> None:
         self._redis_url = redis_url
         self._manager = manager
+        self._instance_id = instance_id
         self._client: Redis | None = None
         self._pubsub: PubSub | None = None
         self._listener_task: asyncio.Task[None] | None = None
@@ -61,6 +65,7 @@ class RedisBroadcaster:
         self._client = redis.from_url(self._redis_url, decode_responses=True)
         self._pubsub = self._client.pubsub()
         await self._pubsub.subscribe(CHANNEL_NAME)
+        logger.info(f"Redis broadcaster started instance_id={self._instance_id}")
         self._listener_task = asyncio.create_task(self._listen())
 
     async def stop(self) -> None:
@@ -71,7 +76,7 @@ class RedisBroadcaster:
 
         if self._pubsub is not None:
             await self._pubsub.unsubscribe(CHANNEL_NAME)
-            await self._pubsub.aclose() #type: ignore[no-untyped-call]
+            await self._pubsub.aclose()  # type: ignore[no-untyped-call]
 
         if self._client is not None:
             await self._client.aclose()
@@ -80,6 +85,10 @@ class RedisBroadcaster:
         if self._client is None:
             raise RuntimeError("Redis broadcaster not started")
 
+        logger.info(
+            f"""publishing redis event instance_id: {self._instance_id}, 
+            conversation-id: {conversation_id}"""
+        )
         await self._client.publish(CHANNEL_NAME, encode_event(conversation_id, payload))
 
     async def _listen(self) -> None:
@@ -101,11 +110,16 @@ class RedisBroadcaster:
             message_data = message.get("data")
             if not isinstance(message_data, str | bytes):
                 continue
-            
+
             try:
                 event = decode_event(message_data)
+                logger.info(
+                    f"""received redis event instance: {self._instance_id}, 
+                    conversation-id: {event.conversation_id}"""
+                )
             except ValueError:
                 continue
             await self._manager.broadcast(event.conversation_id, event.payload)
 
-redis_broadcaster = RedisBroadcaster(settings.redis_url, connection_manager)
+
+redis_broadcaster = RedisBroadcaster(settings.redis_url, connection_manager, settings.instance_id)
