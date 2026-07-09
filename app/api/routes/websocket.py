@@ -38,6 +38,10 @@ async def conversation_websocket(websocket: WebSocket, conversation_id: uuid.UUI
         except WebSocketAuthError:
             await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
             return
+        except SQLAlchemyError:
+            logger.exception("database error while authenticating websocket")
+            await websocket.close(code=status.WS_1011_INTERNAL_ERROR)
+            return
 
     await connection_manager.connect(conversation_id, websocket)
     await websocket.send_json(

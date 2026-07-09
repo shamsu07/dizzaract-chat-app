@@ -152,3 +152,33 @@ async def test_handle_message_send_returns_assistant_error_when_assistant_fails(
             },
         }
     ]
+
+
+async def test_websocket_handshake_closes_cleanly_when_auth_database_fails(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class FakeWebSocket:
+        def __init__(self) -> None:
+            self.query_params = {"token": "test-token"}
+            self.closed_code: int | None = None
+
+        async def close(self, code: int) -> None:
+            self.closed_code = code
+
+    async def fail_authenticate_websocket_user(*args: object, **kwargs: object) -> object:
+        raise SQLAlchemyError("db down")
+
+    monkeypatch.setattr(
+        websocket_route,
+        "authenticate_websocket_user",
+        fail_authenticate_websocket_user,
+    )
+
+    socket = FakeWebSocket()
+
+    await websocket_route.conversation_websocket(
+        cast(WebSocket, socket),
+        uuid.uuid4(),
+    )
+
+    assert socket.closed_code == 1011

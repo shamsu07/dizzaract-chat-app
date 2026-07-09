@@ -1,8 +1,11 @@
+import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request, status
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from sqlalchemy.exc import SQLAlchemyError
 
 from app.api.routes.auth import router as auth_router
 from app.api.routes.conversations import router as conversations_router
@@ -16,6 +19,8 @@ from app.websocket.pubsub import redis_broadcaster
 
 load_models()
 configure_logging()
+
+logger = logging.getLogger(__name__)
 
 
 @asynccontextmanager
@@ -34,6 +39,16 @@ app = FastAPI(
     version="0.1.0",
     lifespan=lifespan,
 )
+
+
+@app.exception_handler(SQLAlchemyError)
+async def sqlalchemy_exception_handler(_request: Request, exc: SQLAlchemyError) -> JSONResponse:
+    logger.exception("database error while handling request", exc_info=exc)
+    return JSONResponse(
+        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        content={"detail": {"code": "database_error", "message": "Request could not be completed"}},
+    )
+
 
 cors_origins = [origin.strip() for origin in settings.cors_origins.split(",") if origin.strip()]
 if cors_origins:
